@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>CCTV HP + Laptop</title>
+<meta name="claude:search" content="Aplikasi CCTV sederhana: HP dipakai sebagai kamera pengawas dan laptop sebagai monitor, tersambung langsung lewat WebRTC tanpa server. Pengguna menyalin kode sambungan antar perangkat, lalu melihat video live dengan deteksi gerakan dan log kejadian. Mirip aplikasi baby monitor atau IP camera.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f4f5f7;--card:#fff;--tx:#14171a;--mut:#6b7280;--ac:#0b6bcb;--bd:#d9dde3;--ok:#15803d;--bad:#c62828}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1114;--card:#1a1d22;--tx:#eceff3;--mut:#9aa3af;--ac:#4aa3ff;--bd:#2c3139;--ok:#4ade80;--bad:#ff6b6b}}
+:root[data-theme="dark"]{--bg:#0f1114;--card:#1a1d22;--tx:#eceff3;--mut:#9aa3af;--ac:#4aa3ff;--bd:#2c3139;--ok:#4ade80;--bad:#ff6b6b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:760px;margin:0 auto;padding:16px}
+h1{font-size:1.3rem;margin:0 0 4px}
+p.sub{color:var(--mut);margin:0 0 16px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:16px;margin-bottom:14px}
+.roles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button{font:inherit;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:10px;padding:10px 14px;cursor:pointer}
+button.pri{background:var(--ac);color:#fff;border-color:var(--ac)}
+button:disabled{opacity:.5}
+.roles button{padding:18px 10px;font-weight:600}
+textarea{width:100%;height:84px;font:12px monospace;background:var(--bg);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:8px;resize:vertical}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+ol{padding-left:20px;margin:0 0 8px}
+video{width:100%;background:#000;border-radius:10px;max-height:60vh}
+.stage{position:relative}
+.ts{position:absolute;left:10px;top:8px;color:#fff;font:600 13px monospace;text-shadow:0 0 4px #000}
+.rec{position:absolute;right:10px;top:8px;color:#fff;font:600 13px monospace;text-shadow:0 0 4px #000}
+.rec i{display:inline-block;width:9px;height:9px;border-radius:50%;background:#e53935;margin-right:5px}
+.stage.alert video{outline:4px solid var(--bad)}
+.st{font-weight:600}.st.ok{color:var(--ok)}.st.bad{color:var(--bad)}
+#log{max-height:160px;overflow:auto;font:13px monospace;color:var(--mut)}
+.hide{display:none}
+.qr{display:flex;justify-content:center;margin:10px 0}
+.qr canvas,.qr img{background:#fff;padding:10px;border-radius:8px;max-width:100%;height:auto}
+.clip{margin:10px 0;font-size:13px;color:var(--mut)}
+.clip video{max-height:200px;margin:4px 0}
+label{display:flex;gap:8px;align-items:center;margin:6px 0}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"></script>
+</head>
+<body>
+<main>
+<h1>📹 CCTV HP + Laptop</h1>
+<p class="sub">Video langsung antar perangkat (tanpa server, tanpa akun). Buka halaman ini di kedua perangkat.</p>
+
+<div id="pick" class="card">
+  <p style="margin-top:0"><b>Perangkat ini dipakai sebagai:</b></p>
+  <div class="roles">
+    <button id="bCam">📱 Kamera<br><small>(di HP)</small></button>
+    <button id="bMon">💻 Monitor<br><small>(di laptop)</small></button>
+  </div>
+</div>
+
+<!-- MONITOR -->
+<section id="mon" class="hide">
+  <div class="card">
+    <ol>
+      <li>Klik <b>Buat kode</b>, salin, kirim ke HP (WhatsApp/Telegram ke diri sendiri).</li>
+      <li>Di HP, tempel kode itu, klik <b>Nyalakan kamera</b>, lalu salin kode balasan.</li>
+      <li>Tempel kode balasan di bawah, klik <b>Sambungkan</b>.</li>
+    </ol>
+    <div class="row"><button class="pri" id="mMake">Buat kode</button><button id="mCopy" disabled>Salin</button></div>
+    <textarea id="mOffer" readonly placeholder="Kode dari laptop muncul di sini"></textarea>
+    <div class="qr" id="mQr"></div>
+    <p style="margin:10px 0 4px">Kode balasan dari HP:</p>
+    <textarea id="mAns" placeholder="Tempel kode balasan HP di sini"></textarea>
+    <div class="row"><button class="pri" id="mGo">Sambungkan</button><button id="mScan">📷 Scan QR dari HP</button></div>
+    <video id="mSv" class="hide" playsinline muted></video>
+    <div>Status: <span id="mSt" class="st">belum tersambung</span></div>
+  </div>
+  <div class="card">
+    <div class="stage" id="stage">
+      <video id="rv" autoplay playsinline muted></video>
+      <div class="ts" id="ts"></div><div class="rec"><i></i>LIVE</div>
+    </div>
+    <div class="row">
+      <button id="fs">Layar penuh</button>
+      <button id="mute">🔇 Suara mati</button>
+      <button id="rec">⏺ Rekam</button>
+    </div>
+    <label><input type="checkbox" id="md" checked> Deteksi gerakan</label>
+    <label><input type="checkbox" id="beep"> Bunyi alarm saat ada gerakan</label>
+    <label><input type="checkbox" id="autorec"> Rekam otomatis saat ada gerakan</label>
+    <label>Sensitivitas <input type="range" id="sens" min="1" max="10" value="5"></label>
+    <div id="log">Log kejadian…</div>
+    <p class="sub" style="margin:10px 0 0">Rekaman (maks. 5 terakhir, hilang jika tab ditutup — klik Simpan untuk menyimpan):</p>
+    <div id="clips"></div>
+  </div>
+</section>
+
+<!-- KAMERA -->
+<section id="cam" class="hide">
+  <div class="card">
+    <ol>
+      <li>Tempel kode dari laptop di bawah.</li>
+      <li>Klik <b>Nyalakan kamera</b>, izinkan akses kamera.</li>
+      <li>Salin kode balasan dan kirim ke laptop.</li>
+    </ol>
+    <textarea id="cOffer" placeholder="Tempel kode dari laptop di sini"></textarea>
+    <div class="row"><button id="cScan">📷 Scan QR dari laptop</button></div>
+    <video id="cSv" class="hide" playsinline muted></video>
+    <div class="row">
+      <button class="pri" id="cGo">Nyalakan kamera</button>
+      <button id="cFlip" disabled>Ganti kamera</button>
+    </div>
+    <p style="margin:10px 0 4px">Kode balasan (kirim ke laptop):</p>
+    <textarea id="cAns" readonly placeholder="Kode balasan muncul di sini"></textarea>
+    <div class="qr" id="cQr"></div>
+    <div class="row"><button id="cCopy" disabled>Salin</button></div>
+    <div>Status: <span id="cSt" class="st">belum aktif</span></div>
+    <p class="sub" style="margin:8px 0 0">Tips: colok charger dan biarkan layar tetap menyala; jangan tutup tab ini.</p>
+  </div>
+  <div class="card"><video id="lv" autoplay playsinline muted></video></div>
+</section>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+const ICE={iceServers:[{urls:"stun:stun.l.google.com:19302"},{urls:"stun:stun1.l.google.com:19302"}]};
+let pc=null;
+
+const b64=u=>{let s="";u.forEach(b=>s+=String.fromCharCode(b));return btoa(s)};
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function pipe(u,T){const st=new Blob([u]).stream().pipeThrough(new T("deflate-raw"));return new Uint8Array(await new Response(st).arrayBuffer())}
+async function enc(d){
+  const j=JSON.stringify({type:d.type,sdp:d.sdp});
+  if(window.CompressionStream)return "c1:"+b64(await pipe(new TextEncoder().encode(j),CompressionStream));
+  return btoa(j);
+}
+async function dec(s){
+  s=s.replace(/\s+/g,"");
+  if(s.startsWith("c1:"))return JSON.parse(new TextDecoder().decode(await pipe(unb64(s.slice(3)),DecompressionStream)));
+  return JSON.parse(atob(s));
+}
+function showQr(el,text){
+  el.innerHTML="";
+  try{new QRCode(el,{text,width:300,height:300,correctLevel:QRCode.CorrectLevel.L})}catch(e){el.textContent="Kode terlalu panjang untuk QR, gunakan salin-tempel."}
+}
+let scanning=null;
+async function scanInto(ta,v,btn){
+  if(scanning){scanning();return}
+  try{
+    const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}});
+    v.srcObject=s;v.classList.remove("hide");await v.play();
+    const c=document.createElement("canvas"),x=c.getContext("2d",{willReadFrequently:true});
+    const o=btn.textContent;btn.textContent="Batal scan";
+    const stop=()=>{clearInterval(t);s.getTracks().forEach(k=>k.stop());v.classList.add("hide");btn.textContent=o;scanning=null};
+    scanning=stop;
+    const t=setInterval(()=>{
+      if(!v.videoWidth)return;
+      c.width=v.videoWidth;c.height=v.videoHeight;x.drawImage(v,0,0);
+      const r=jsQR(x.getImageData(0,0,c.width,c.height).data,c.width,c.height);
+      if(r&&r.data){ta.value=r.data;stop()}
+    },300);
+  }catch(e){alert("Tidak bisa membuka kamera untuk scan.")}
+}
+function gathered(pc){
+  return new Promise(res=>{
+    if(pc.iceGatheringState==="complete")return res();
+    const t=setTimeout(res,5000);
+    pc.addEventListener("icegatheringstatechange",()=>{if(pc.iceGatheringState==="complete"){clearTimeout(t);res()}});
+  });
+}
+function status(el,pc,txtOk){
+  pc.onconnectionstatechange=()=>{
+    const s=pc.connectionState;
+    el.textContent=s==="connected"?txtOk:s==="connecting"?"menyambung…":s==="failed"?"gagal tersambung":s==="disconnected"?"terputus":s;
+    el.className="st "+(s==="connected"?"ok":(s==="failed"||s==="disconnected")?"bad":"");
+    if(s==="connected")log("Tersambung");
+    if(s==="disconnected"||s==="failed")log("Koneksi terputus");
+  };
+}
+function copy(ta,btn){
+  ta.select();
+  (navigator.clipboard?navigator.clipboard.writeText(ta.value):Promise.reject()).catch(()=>document.execCommand("copy"));
+  const o=btn.textContent;btn.textContent="Tersalin ✓";setTimeout(()=>btn.textContent=o,1500);
+}
+function log(m){
+  const l=$("log");if(!l)return;
+  const t=new Date().toLocaleTimeString("id-ID");
+  if(l.dataset.init!=="1"){l.textContent="";l.dataset.init="1"}
+  l.insertAdjacentText("afterbegin",t+"  "+m+"\n");
+  l.style.whiteSpace="pre";
+}
+
+$("bCam").onclick=()=>{$("pick").classList.add("hide");$("cam").classList.remove("hide")};
+$("bMon").onclick=()=>{$("pick").classList.add("hide");$("mon").classList.remove("hide")};
+
+/* ===== MONITOR (laptop) ===== */
+$("mMake").onclick=async()=>{
+  try{
+    if(pc)pc.close();
+    pc=new RTCPeerConnection(ICE);
+    pc.addTransceiver("video",{direction:"recvonly"});
+    pc.addTransceiver("audio",{direction:"recvonly"});
+    pc.ontrack=e=>{
+      const v=$("rv");
+      if(v.srcObject!==e.streams[0])v.srcObject=e.streams[0];
+      v.play().catch(()=>{});
+    };
+    status($("mSt"),pc,"tersambung ✓");
+    $("mOffer").value="Membuat kode…";
+    await pc.setLocalDescription(await pc.createOffer());
+    await gathered(pc);
+    {const c=await enc(pc.localDescription);$("mOffer").value=c;showQr($("mQr"),c)}
+    $("mCopy").disabled=false;
+  }catch(e){$("mOffer").value="Error: "+e.message}
+};
+$("mCopy").onclick=()=>copy($("mOffer"),$("mCopy"));
+$("mGo").onclick=async()=>{
+  try{
+    if(!pc)return alert("Klik 'Buat kode' dulu.");
+    await pc.setRemoteDescription(await dec($("mAns").value));
+    $("mSt").textContent="menyambung…";
+  }catch(e){alert("Kode balasan tidak valid.")}
+};
+$("fs").onclick=()=>{const s=$("stage");(s.requestFullscreen||s.webkitRequestFullscreen).call(s)};
+$("mute").onclick=()=>{const v=$("rv");v.muted=!v.muted;$("mute").textContent=v.muted?"🔇 Suara mati":"🔊 Suara hidup"};
+setInterval(()=>{$("ts").textContent=new Date().toLocaleString("id-ID")},1000);
+
+/* Deteksi gerakan */
+const cv=document.createElement("canvas");cv.width=64;cv.height=48;
+const cx=cv.getContext("2d",{willReadFrequently:true});
+let prev=null,lastAlert=0,ac=null;
+function beep(){
+  try{
+    ac=ac||new (window.AudioContext||window.webkitAudioContext)();
+    const o=ac.createOscillator(),g=ac.createGain();
+    o.connect(g);g.connect(ac.destination);o.frequency.value=880;g.gain.value=.15;
+    o.start();o.stop(ac.currentTime+.25);
+  }catch(e){}
+}
+setInterval(()=>{
+  const v=$("rv");
+  if(!$("md").checked||!v.videoWidth||v.paused){prev=null;return}
+  cx.drawImage(v,0,0,64,48);
+  const d=cx.getImageData(0,0,64,48).data;
+  if(prev){
+    let n=0;
+    for(let i=0;i<d.length;i+=4){
+      if(Math.abs(d[i]-prev[i])+Math.abs(d[i+1]-prev[i+1])+Math.abs(d[i+2]-prev[i+2])>60)n++;
+    }
+    const pct=n/(64*48)*100, th=11-$("sens").value; // 1..10 -> 10..1 %
+    if(pct>th*0.5){
+      $("stage").classList.add("alert");
+      if(Date.now()-lastAlert>5000){log("⚠ Gerakan terdeteksi");if($("beep").checked)beep()}
+      if($("autorec").checked)startRec(false);
+      lastAlert=Date.now();
+    }else if(Date.now()-lastAlert>1500)$("stage").classList.remove("alert");
+  }
+  prev=new Uint8ClampedArray(d);
+},500);
+
+/* Perekaman */
+let mr=null,chunks=[],autoRec=false;
+function startRec(manual){
+  if(mr)return;
+  const st=$("rv").srcObject;if(!st||!st.getVideoTracks().length)return;
+  autoRec=!manual;
+  const mt=["video/webm;codecs=vp8,opus","video/webm","video/mp4"].find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported(t));
+  try{mr=new MediaRecorder(st,mt?{mimeType:mt}:undefined)}catch(e){mr=null;return alert("Browser ini tidak mendukung perekaman.")}
+  chunks=[];const started=new Date();
+  mr.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+  mr.onstop=()=>{
+    const type=mr.mimeType||"video/webm";
+    const blob=new Blob(chunks,{type});mr=null;
+    $("rec").textContent="⏺ Rekam";
+    addClip(blob,started,type);
+  };
+  mr.start(1000);
+  $("rec").textContent="⏹ Stop rekam";
+  log("Mulai merekam");
+}
+function stopRec(){if(mr&&mr.state!=="inactive")mr.stop()}
+$("rec").onclick=()=>mr?stopRec():startRec(true);
+setInterval(()=>{if(mr&&autoRec&&Date.now()-lastAlert>10000)stopRec()},1000);
+function addClip(blob,d,type){
+  const url=URL.createObjectURL(blob);
+  const name="cctv-"+d.toISOString().slice(0,19).replace(/[:T]/g,"-")+(type.includes("mp4")?".mp4":".webm");
+  const box=document.createElement("div");box.className="clip";
+  const v=document.createElement("video");v.src=url;v.controls=true;v.playsInline=true;
+  const b=document.createElement("button");b.textContent="Simpan "+name;
+  b.onclick=async()=>{
+    try{
+      const a=document.createElement("a");a.href=url;a.download=name;
+      document.body.appendChild(a);a.click();a.remove();
+    }catch(e){if(!e||e.code!=="declined")alert("Gagal menyimpan.")}
+  };
+  box.append(d.toLocaleTimeString("id-ID")+" · "+(blob.size/1048576).toFixed(1)+" MB",v,b);
+  $("clips").prepend(box);
+  while($("clips").children.length>5){const o=$("clips").lastChild,ov=o.querySelector("video");if(ov)URL.revokeObjectURL(ov.src);o.remove()}
+  log("Rekaman tersimpan sementara");
+}
+$("mScan").onclick=()=>scanInto($("mAns"),$("mSv"),$("mScan"));
+$("cScan").onclick=()=>scanInto($("cOffer"),$("cSv"),$("cScan"));
+
+/* ===== KAMERA (HP) ===== */
+let stream=null,facing="environment";
+async function getStream(){
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  stream=await navigator.mediaDevices.getUserMedia({
+    video:{facingMode:facing,width:{ideal:1280},height:{ideal:720}},audio:true
+  });
+  $("lv").srcObject=stream;
+}
+$("cGo").onclick=async()=>{
+  try{
+    const offer=await dec($("cOffer").value);
+    await getStream();
+    if(pc)pc.close();
+    pc=new RTCPeerConnection(ICE);
+    status($("cSt"),pc,"menyiarkan ke laptop ✓");
+    await pc.setRemoteDescription(offer);
+    stream.getTracks().forEach(t=>pc.addTrack(t,stream));
+    await pc.setLocalDescription(await pc.createAnswer());
+    $("cAns").value="Membuat kode…";
+    await gathered(pc);
+    {const c=await enc(pc.localDescription);$("cAns").value=c;showQr($("cQr"),c)}
+    $("cCopy").disabled=false;$("cFlip").disabled=false;
+    $("cSt").textContent="menunggu laptop…";
+  }catch(e){
+    alert(e.name==="NotAllowedError"?"Izin kamera ditolak. Aktifkan izin kamera di browser.":"Gagal: kode laptop tidak valid atau kamera tidak tersedia.");
+  }
+};
+$("cCopy").onclick=()=>copy($("cAns"),$("cCopy"));
+$("cFlip").onclick=async()=>{
+  try{
+    facing=facing==="environment"?"user":"environment";
+    await getStream();
+    const vt=stream.getVideoTracks()[0];
+    const s=pc&&pc.getSenders().find(s=>s.track&&s.track.kind==="video");
+    if(s)await s.replaceTrack(vt);
+  }catch(e){alert("Tidak bisa mengganti kamera.")}
+};
+// jaga layar HP tetap menyala
+let wl=null;
+$("cGo").addEventListener("click",async()=>{try{wl=await navigator.wakeLock.request("screen")}catch(e){}});
+</script>
+</body>
+</html>
